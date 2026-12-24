@@ -1,0 +1,16 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. TEST7.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 A PIC S9(4) COMP VALUE 100.
+       01 B PIC S9(4) COMP VALUE 7.
+       01 Q PIC S9(4)V9 COMP VALUE 0.
+       01 R PIC S9(4) VALUE 0.
+       01 NEG PIC S9(4) VALUE -250.
+       PROCEDURE DIVISION.
+           DIVIDE A BY B GIVING Q ROUNDED.
+           DISPLAY "Q=" Q.
+           COMPUTE R ROUNDED = A / B.
+           DISPLAY "R=" R.
+           DISPLAY "NEG=" NEG.
+           STOP RUN.

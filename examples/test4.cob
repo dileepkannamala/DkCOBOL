@@ -1,0 +1,14 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. TEST4.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 NAME PIC X(20).
+       01 AGE PIC 9(3).
+       PROCEDURE DIVISION.
+           DISPLAY "ENTER NAME:".
+           ACCEPT NAME.
+           DISPLAY "HELLO " NAME.
+           ACCEPT AGE.
+           COMPUTE AGE = AGE + 1.
+           DISPLAY "AGE NEXT YEAR " AGE.
+           STOP RUN.

@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>cobc Developer's Guide</title>
+<style>
+  @page { size: A4; margin: 18mm 15mm 16mm 15mm; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    font-family: "Segoe UI", "Calibri", system-ui, sans-serif;
+    font-size: 10.5pt; line-height: 1.5; color: #1c2230; margin: 0;
+  }
+  h1, h2, h3, h4 { color: #12284c; line-height: 1.2; }
+  h1 { font-size: 22pt; margin: 0 0 .2em; }
+  h2 { font-size: 15pt; margin: 1.5em 0 .5em; border-bottom: 2px solid #2f6fd0; padding-bottom: .15em; }
+  h3 { font-size: 12pt; margin: 1.2em 0 .35em; color: #1b4a8f; }
+  h4 { font-size: 10.5pt; margin: 1em 0 .3em; color: #33475f; }
+  p { margin: .45em 0; }
+  code, pre, kbd { font-family: "Cascadia Mono", "Consolas", "Courier New", monospace; }
+  code { background: #eef2f8; padding: .08em .32em; border-radius: 3px; font-size: .92em; color: #14315e; }
+  pre {
+    background: #f6f8fc; border: 1px solid #d7e0ee; border-left: 4px solid #2f6fd0;
+    padding: 9px 12px; border-radius: 5px; overflow-x: auto; font-size: 9pt; line-height: 1.42;
+    white-space: pre-wrap; color: #10233f;
+  }
+  pre code { background: none; padding: 0; color: inherit; }
+  table { border-collapse: collapse; width: 100%; margin: .6em 0; font-size: 9.3pt; }
+  th, td { border: 1px solid #c7d3e6; padding: 4px 7px; text-align: left; vertical-align: top; }
+  th { background: #dce7fb; color: #12284c; font-weight: 600; }
+  tr:nth-child(even) td { background: #f4f7fd; }
+  .cover { text-align: center; padding-top: 60mm; page-break-after: always; }
+  .cover .logo { font-family: "Cascadia Mono","Consolas",monospace; font-size: 40pt; font-weight: 700; color: #2f6fd0; letter-spacing: 2px; }
+  .cover .sub { font-size: 15pt; color: #33475f; margin-top: 6px; }
+  .cover .meta { margin-top: 26mm; font-size: 10pt; color: #54627a; line-height: 1.7; }
+  .lead { font-size: 11pt; color: #33475f; }
+  .toc { page-break-after: always; }
+  .toc ol { padding-left: 1.3em; }
+  .toc li { margin: .18em 0; }
+  .toc a { color: #1b4a8f; text-decoration: none; }
+  .kw { display: flex; flex-wrap: wrap; gap: 4px; margin: .4em 0 1em; }
+  .kw span { background: #e7eefb; border: 1px solid #c3d4f0; color: #14315e; border-radius: 4px; padding: 1px 7px; font-family: "Cascadia Mono","Consolas",monospace; font-size: 8.6pt; }
+  .note { background: #fff8e1; border: 1px solid #f0d98a; border-left: 4px solid #e0a800; padding: 7px 11px; border-radius: 4px; margin: .6em 0; font-size: 9.6pt; }
+  .tip { background: #e9f7ef; border: 1px solid #a9dcbd; border-left: 4px solid #24a05a; padding: 7px 11px; border-radius: 4px; margin: .6em 0; font-size: 9.6pt; }
+  h2, h3 { page-break-after: avoid; }
+  table, pre { page-break-inside: avoid; }
+  .attr { color: #7a5cc0; }
+  .cmt { color: #6b7a90; font-style: italic; }
+  .tiny { font-size: 8.6pt; color: #54627a; }
+  .cols2 { columns: 2; column-gap: 22px; }
+  ul { margin: .3em 0 .6em; padding-left: 1.3em; }
+  li { margin: .12em 0; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div class="logo">cobc</div>
+  <div class="sub">COBOL&nbsp;→&nbsp;native x64 compiler · Developer's Guide</div>
+  <div class="meta">
+    Implementation: Go front&nbsp;end + x86-64 (NASM) back&nbsp;end + C runtime<br>
+    Target: 64-bit Windows (PE32+ executables)<br>
+    Language level: COBOL 2023, practical subset<br>
+    Document revision: 1.0
+  </div>
+</section>
+
+<nav class="toc">
+  <h2>Contents</h2>
+  <ol>
+    <li><a href="#s1">Introduction &amp; architecture</a></li>
+    <li><a href="#s2">Toolchain, build &amp; usage</a></li>
+    <li><a href="#s3">The compilation pipeline</a></li>
+    <li><a href="#s4">Source format &amp; lexical rules</a></li>
+    <li><a href="#s5">Program structure</a></li>
+    <li><a href="#s6">Data description langauge</a></li>
+    <li><a href="#s7">Procedure statements</a></li>
+    <li><a href="#s8">Expressions &amp; conditions</a></li>
+    <li><a href="#s9">Figurative constants</a></li>
+    <li><a href="#s10">Intrinsic functions</a></li>
+    <li><a href="#s11">Keyword &amp; reserved-word reference</a></li>
+    <li><a href="#s12">Runtime library reference</a></li>
+    <li><a href="#s13">Code generation &amp; ABI</a></li>
+    <li><a href="#s14">Extending the compiler</a></li>
+    <li><a href="#s15">Limitations &amp; roadmap</a></li>
+    <li><a href="#s16">Worked examples</a></li>
+  </ol>
+</nav>
+
+<h2 id="s1">1&nbsp;&nbsp;Introduction &amp; architecture</h2>
+<p class="lead">cobc compiles COBOL source into standalone native 64-bit Windows executables. It is a true
+compiler — lexing, parsing, semantic analysis and x86-64 code generation — not an interpreter. Programs
+built with cobc run with no COBOL runtime installed because the runtime is linked statically into each
+executable.</p>
+
+<h3>1.1&nbsp;&nbsp;Pipeline</h3>
+<pre><code>COBOL source
+   │  normalize (fixed / free format)
+   ▼
+lexer ──▶ token stream
+   │
+   ▼
+recursive-descent parser ──▶ AST
+   │
+   ▼
+semantic analysis  (symbol table · PICTURE→layout · USAGE · qualification)
+   │
+   ▼
+x64 code generator ──▶ program.asm        (NASM, Win64 syntax)
+   │  nasm -f win64
+   ▼
+program.obj  ──  gcc (link)  ──▶  program.exe
+                     ▲
+                     └── libcobrt (COBOL runtime, C, embedded in cobc)</code></pre>
+
+<h3>1.2&nbsp;&nbsp;Components</h3>
+<table>
+  <tr><th>Layer</th><th>Language</th><th>Location</th><th>Responsibility</th></tr>
+  <tr><td>Driver / CLI</td><td>Go</td><td><code>cmd/cobc</code></td><td>Flag parsing, orchestration.</td></tr>
+  <tr><td>Lexer</td><td>Go</td><td><code>internal/lexer</code></td><td>Source normalization, tokenization, PICTURE capture.</td></tr>
+  <tr><td>Parser</td><td>Go</td><td><code>internal/parser</code></td><td>Recursive-descent parse into the AST.</td></tr>
+  <tr><td>AST</td><td>Go</td><td><code>internal/ast</code></td><td>Typed syntax tree.</td></tr>
+  <tr><td>Semantic analysis</td><td>Go</td><td><code>internal/sema</code></td><td>Symbol tables, PICTURE interpretation, storage layout.</td></tr>
+  <tr><td>Code generator</td><td>Go</td><td><code>internal/codegen</code></td><td>Emits Win64 x86-64 assembly.</td></tr>
+  <tr><td>Link driver</td><td>Go</td><td><code>internal/driver</code></td><td>Runs nasm + gcc, caches the runtime.</td></tr>
+  <tr><td>Runtime</td><td>C</td><td><code>runtime/rt</code></td><td>Decimal arithmetic, editing, strings, I/O.</td></tr>
+</table>
+
+<div class="tip"><b>Design note.</b> The front end is entirely Go. The back end is a real assembly emitter — cobc
+does not transpile to C. Only the numeric/string/I-O <em>runtime</em> is written in C, mirroring how
+production compilers separate code generation from a support library.</div>
+
+<h2 id="s2">2&nbsp;&nbsp;Toolchain, build &amp; usage</h2>
+
+<h3>2.1&nbsp;&nbsp;Requirements</h3>
+<ul>
+  <li><b>Go 1.24+</b> — to build <code>cobc</code>.</li>
+  <li><b>nasm</b> on <code>PATH</code> — the assembler.</li>
+  <li><b>gcc</b> (MinGW-w64) on <code>PATH</code> — the linker, and the compiler for the runtime
+      (built once into the user cache).</li>
+</ul>
+
+<h3>2.2&nbsp;&nbsp;Building</h3>
+<pre><code>go build -o cobc.exe ./cmd/cobc        # build the compiler
+build.bat                              # build cobc + every example program</code></pre>
+
+<h3>2.3&nbsp;&nbsp;Command line</h3>
+<pre><code>cobc [options] file.cob</code></pre>
+<table>
+  <tr><th>Option</th><th>Description</th></tr>
+  <tr><td><code>-o name</code></td><td>Output base name (default: input file without extension).</td></tr>
+  <tr><td><code>-free</code></td><td>Free source format (the default).</td></tr>
+  <tr><td><code>-fixed</code></td><td>Fixed source format (columns 1–6 sequence, 7 indicator).</td></tr>
+  <tr><td><code>-S</code></td><td>Emit assembly only; do not assemble or link.</td></tr>
+  <tr><td><code>-keep</code></td><td>Keep intermediate <code>.asm</code> and <code>.obj</code> files.</td></tr>
+  <tr><td><code>-v</code></td><td>Verbose progress output.</td></tr>
+  <tr><td><code>-version</code></td><td>Print the compiler version and exit.</td></tr>
+</table>
+
+<h3>2.4&nbsp;&nbsp;Quick start</h3>
+<pre><code>C:\&gt; cobc.exe examples\hello.cob
+wrote examples\hello.exe
+C:\&gt; examples\hello.exe
+HELLO, WORLD</code></pre>
+
+<h2 id="s3">3&nbsp;&nbsp;The compilation pipeline</h2>
+
+<h3>3.1&nbsp;&nbsp;Normalization</h3>
+<p>The lexer pre-processes the source into logical lines. In <b>free format</b>, lines beginning with
+<code>*</code> are comments, inline <code>*&gt;</code> starts a comment to end of line, and a
+<code>&gt;&gt;SOURCE&nbsp;FORMAT&nbsp;{FREE|FIXED}</code> directive switches modes. In <b>fixed format</b>,
+columns 1–6 are sequence numbers, column 7 is the indicator (<code>*</code>/<code>/</code> = comment,
+<code>-</code> = continuation), and columns 8–72 hold code.</p>
+
+<h3>3.2&nbsp;&nbsp;Lexing</h3>
+<p>The lexer produces identifiers, numeric and alphanumeric literals, operators and punctuation. A
+context-sensitive rule makes the token after <code>PIC</code>/<code>PICTURE</code> a single
+<code>PICTURE</code> token, so <code>9(5)V99</code> is captured verbatim. Figurative constants and
+relational operator words are recognized by the parser.</p>
+
+<h3>3.3&nbsp;&nbsp;Parsing</h3>
+<p>A recursive-descent parser builds the AST. Sentences end at a period; scope terminators
+(<code>END-IF</code>, <code>END-PERFORM</code>, …) and reserved words delimit statement lists. Data
+entries are parsed flat and assembled into a level hierarchy (01–49, with
+<code>77</code>, <code>88</code> and <code>66</code> handled specially).</p>
+
+<h3>3.4&nbsp;&nbsp;Semantic analysis</h3>
+<ul>
+  <li>Builds a symbol tree per section (file, working-storage, local-storage, linkage).</li>
+  <li>Interprets each <code>PICTURE</code> into kind (numeric / numeric-edited / alphanumeric),
+      digit count, scale, sign and display length.</li>
+  <li>Computes byte offsets and sizes per <code>USAGE</code>, honouring <code>OCCURS</code> and
+      <code>REDEFINES</code>.</li>
+  <li>Resolves qualified names (<code>A OF B</code>), subscripts and condition-names.</li>
+</ul>
+
+<h3>3.5&nbsp;&nbsp;Code generation &amp; linking</h3>
+<p>The generator emits NASM assembly: a <code>main</code> that calls the program procedure, one
+procedure per program unit, <code>.data</code> literals, and a <code>.bss</code> area for working-storage,
+temporaries and helper buffers. The driver then runs <code>nasm -f win64</code> and links the object
+with the cached runtime objects using <code>gcc</code>.</p>
+
+<h2 id="s4">4&nbsp;&nbsp;Source format &amp; lexical rules</h2>
+<table>
+  <tr><th>Element</th><th>Form</th><th>Notes</th></tr>
+  <tr><td>Identifier</td><td><code>[A-Za-z][A-Za-z0-9-]*</code></td><td>Case-insensitive; hyphens allowed internally.</td></tr>
+  <tr><td>Numeric literal</td><td><code>123</code>, <code>12.75</code></td><td>Optional leading sign as a unary operator.</td></tr>
+  <tr><td>Alphanumeric literal</td><td><code>"text"</code>, <code>'text'</code></td><td>Embedded quote is doubled.</td></tr>
+  <tr><td>PICTURE string</td><td>after <code>PIC</code>/<code>PICTURE</code></td><td>Captured verbatim including <code>(n)</code>.</td></tr>
+  <tr><td>Comment</td><td><code>*&gt; …</code> or line starts with <code>*</code></td><td>Free format. In fixed: column 7 indicator.</td></tr>
+  <tr><td>Sentence terminator</td><td><code>.</code></td><td>A period ends the current sentence (all open scopes).</td></tr>
+</table>
+
+<h3>4.1&nbsp;&nbsp;Operators &amp; punctuation</h3>
+<table>
+  <tr><th>Symbol</th><th>Meaning</th><th>Symbol</th><th>Meaning</th></tr>
+  <tr><td><code>+ - * /</code></td><td>Arithmetic</td><td><code>**</code></td><td>Exponentiation</td></tr>
+  <tr><td><code>=</code></td><td>Equal</td><td><code>&lt;&gt;</code></td><td>Not equal</td></tr>
+  <tr><td><code>&lt;</code> <code>&gt;</code></td><td>Less / greater</td><td><code>&lt;=</code> <code>&gt;=</code></td><td>Less/greater or equal</td></tr>
+  <tr><td><code>( )</code></td><td>Grouping / subscripts</td><td><code>:</code></td><td>Reference modification</td></tr>
+  <tr><td><code>,</code> <code>;</code></td><td>Separators (optional)</td><td><code>.</code></td><td>Sentence terminator</td></tr>
+</table>
+
+<h2 id="s5">5&nbsp;&nbsp;Program structure</h2>
+<table>
+  <tr><th>Division / section</th><th>Contents recognized</th></tr>
+  <tr><td><code>IDENTIFICATION DIVISION</code></td><td><code>PROGRAM-ID</code>, <code>AUTHOR</code>, <code>INSTALLATION</code>, <code>DATE-WRITTEN</code>, <code>DATE-COMPILED</code>, <code>SECURITY</code>.</td></tr>
+  <tr><td><code>ENVIRONMENT DIVISION</code></td><td><code>CONFIGURATION SECTION</code> (<code>SOURCE-COMPUTER</code>, <code>OBJECT-COMPUTER</code>, <code>SPECIAL-NAMES</code>), <code>INPUT-OUTPUT SECTION</code> → <code>FILE-CONTROL</code>.</td></tr>
+  <tr><td><code>DATA DIVISION</code></td><td><code>FILE SECTION</code> (<code>FD</code>), <code>WORKING-STORAGE SECTION</code>, <code>LOCAL-STORAGE SECTION</code>, <code>LINKAGE SECTION</code>.</td></tr>
+  <tr><td><code>PROCEDURE DIVISION</code></td><td><code>USING …</code>, <code>RETURNING …</code>, paragraphs, sections, statements.</td></tr>
+</table>
+
+<h3>5.1&nbsp;&nbsp;SELECT / FILE-CONTROL</h3>
+<pre><code>SELECT <span class="attr">file-name</span>
+   ASSIGN TO <span class="attr">"path"</span>
+   [ ORGANIZATION IS SEQUENTIAL | LINE SEQUENTIAL | INDEXED | RELATIVE ]
+   [ ACCESS MODE IS SEQUENTIAL | RANDOM | DYNAMIC ]
+   [ RECORD KEY IS <span class="attr">data-name</span> ]
+   [ ALTERNATE RECORD KEY IS <span class="attr">data-name</span> ]
+   [ FILE STATUS IS <span class="attr">data-name</span> ] .</code></pre>
+
+<h2 id="s6">6&nbsp;&nbsp;Data description language</h2>
+
+<h3>6.1&nbsp;&nbsp;Level numbers</h3>
+<table>
+  <tr><th>Level</th><th>Meaning</th></tr>
+  <tr><td>01–49</td><td>Record / group / elementary items; hierarchy by ascending level.</td></tr>
+  <tr><td>66</td><td><code>RENAMES</code> — regroup existing items.</td></tr>
+  <tr><td>77</td><td>Standalone elementary item.</td></tr>
+  <tr><td>88</td><td>Condition name attached to the preceding item.</td></tr>
+</table>
+
+<h3>6.2&nbsp;&nbsp;PICTURE symbols</h3>
+<table>
+  <tr><th>Symbol</th><th>Meaning</th><th>Symbol</th><th>Meaning</th></tr>
+  <tr><td><code>9</code></td><td>Decimal digit position</td><td><code>X</code></td><td>Any alphanumeric character</td></tr>
+  <tr><td><code>A</code></td><td>Alphabetic character</td><td><code>S</code></td><td>Sign (leading, not stored for DISPLAY)</td></tr>
+  <tr><td><code>V</code></td><td>Implied decimal point</td><td><code>P</code></td><td>Assumed scaling position</td></tr>
+  <tr><td><code>Z</code></td><td>Zero-suppression digit</td><td><code>*</code></td><td>Check-protection / asterisk fill</td></tr>
+  <tr><td><code>$</code></td><td>Currency (fixed or floating)</td><td><code>,</code></td><td>Comma insertion</td></tr>
+  <tr><td><code>.</code></td><td>Decimal point (edited)</td><td><code>+</code> <code>-</code></td><td>Sign (fixed or floating)</td></tr>
+  <tr><td><code>B</code></td><td>Blank insertion</td><td><code>0</code></td><td>Zero insertion</td></tr>
+  <tr><td><code>/</code></td><td>Slash insertion</td><td><code>CR</code> <code>DB</code></td><td>Credit / debit sign (trailing)</td></tr>
+  <tr><td><code>(n)</code></td><td>Repetition of the preceding symbol</td><td><code>E</code></td><td>External floating point (approximate)</td></tr>
+</table>
+<p><b>Examples.</b> <code>9(5)</code> → 5 digits; <code>S9(5)V99</code> → signed, 7 digits, scale 2;
+<code>ZZ,ZZ9.99</code> → numeric-edited; <code>X(20)</code> → 20-character alphanumeric;
+<code>$$$,$$9.99</code> → floating currency.</p>
+
+<h3>6.3&nbsp;&nbsp;USAGE clauses and storage sizes</h3>
+<table>
+  <tr><th>USAGE</th><th>Aliases recognized</th><th>Storage size (bytes)</th></tr>
+  <tr><td><code>DISPLAY</code></td><td><code>DISPLAY-1</code>, <code>NATIONAL</code>, <code>NATIVE</code></td><td>numeric: <code>digits</code> (+1 if <code>SEPARATE</code> sign); else display length</td></tr>
+  <tr><td><code>COMP</code></td><td><code>COMPUTATIONAL</code>, <code>COMP-4</code>, <code>COMP-5</code>, <code>BINARY</code></td><td>2 if ≤4 digits · 4 if ≤9 · else 8</td></tr>
+  <tr><td><code>COMP-1</code></td><td>—</td><td>4 (single float)</td></tr>
+  <tr><td><code>COMP-2</code></td><td>—</td><td>8 (double float)</td></tr>
+  <tr><td><code>COMP-3</code></td><td><code>PACKED-DECIMAL</code></td><td><code>(digits+2)/2</code></td></tr>
+  <tr><td><code>INDEX</code></td><td>—</td><td>8</td></tr>
+  <tr><td><code>POINTER</code></td><td><code>FUNCTION-POINTER</code>, <code>PROCEDURE-POINTER</code></td><td>8</td></tr>
+</table>
+
+<h3>6.4&nbsp;&nbsp;Data clauses</h3>
+<table>
+  <tr><th>Clause</th><th>Syntax</th></tr>
+  <tr><td>Picture</td><td><code>[PICTURE] IS <span class="attr">string</span></code></td></tr>
+  <tr><td>Usage</td><td><code>USAGE IS <span class="attr">usage</span></code></td></tr>
+  <tr><td>Value</td><td><code>VALUE IS <span class="attr">literal</span> | <span class="attr">figurative</span> [THRU …]</code></td></tr>
+  <tr><td>Occurs</td><td><code>OCCURS n [TIMES] [DEPENDING ON <span class="attr">d</span>] [INDEXED BY <span class="attr">i…</span>] [ASCENDING|DESCENDING KEY IS <span class="attr">k…</span>]</code></td></tr>
+  <tr><td>Redefines</td><td><code>REDEFINES <span class="attr">data-name</span></code></td></tr>
+  <tr><td>Renames</td><td><code>RENAMES <span class="attr">a</span> [THRU <span class="attr">b</span>]</code></td></tr>
+  <tr><td>Sign</td><td><code>SIGN IS [LEADING|TRAILING] [SEPARATE [CHARACTER]]</code></td></tr>
+  <tr><td>Justified</td><td><code>[JUSTIFIED] RIGHT</code></td></tr>
+  <tr><td>Blank</td><td><code>BLANK WHEN ZERO</code></td></tr>
+  <tr><td>Scope</td><td><code>GLOBAL</code>, <code>EXTERNAL</code>, <code>SYNCHRONIZED [LEFT|RIGHT]</code></td></tr>
+  <tr><td>Conditions</td><td><code>88 <span class="attr">name</span> VALUE …</code></td></tr>
+</table>
+
+<h3>6.5&nbsp;&nbsp;88-level example</h3>
+<pre><code>01 WS-FLAG   PIC 9 VALUE 1.
+   88 FLAG-ON  VALUE 1.
+   88 FLAG-OFF VALUE 0.
+…
+IF FLAG-ON  DISPLAY "ON"  END-IF.
+SET FLAG-OFF TO TRUE.</code></pre>
+
+<h2 id="s7">7&nbsp;&nbsp;Procedure statements</h2>
+
+<h3>7.1&nbsp;&nbsp;Implemented statements (summary)</h3>
+<div class="kw">
+  <span>MOVE</span><span>MOVE CORRESPONDING</span><span>DISPLAY</span><span>ACCEPT</span>
+  <span>ADD</span><span>SUBTRACT</span><span>MULTIPLY</span><span>DIVIDE</span><span>COMPUTE</span>
+  <span>IF</span><span>EVALUATE</span><span>PERFORM</span><span>GO TO</span><span>STOP</span>
+  <span>CALL</span><span>STRING</span><span>UNSTRING</span><span>INSPECT</span><span>INITIALIZE</span>
+  <span>SET</span><span>EXIT</span><span>CONTINUE</span><span>NEXT SENTENCE</span><span>GOBACK</span>
+  <span>OPEN</span><span>CLOSE</span><span>READ</span><span>WRITE</span><span>REWRITE</span><span>DELETE</span><span>START</span>
+  <span>DB-OPEN</span><span>DB-CLOSE</span><span>DB-EXEC</span><span>DB-SELECT</span><span>DB-CURSOR</span><span>DB-FETCH</span><span>DB-CLOSE-CURSOR</span><span>DB-COMMIT</span><span>DB-ROLLBACK</span><span>DB-ERROR</span><span>EXEC SQL</span>
+</div>
+
+<h3>7.2&nbsp;&nbsp;Data movement</h3>
+<pre><code>MOVE <span class="attr">literal | ident</span> TO <span class="attr">ident…</span>
+MOVE CORRESPONDING <span class="attr">grp-a</span> TO <span class="attr">grp-b</span></code></pre>
+<p>Numeric-to-numeric moves converting scale; numeric-to-alphanumeric moves produce the digit string;
+alphanumeric moves are space-padded or truncated to the receiver length; figurative moves fill the
+receiver.</p>
+
+<h3>7.3&nbsp;&nbsp;Arithmetic</h3>
+<pre><code>ADD    <span class="attr">a…</span> TO <span class="attr">b…</span>   [ GIVING <span class="attr">c…</span> ]
+SUBTRACT <span class="attr">a…</span> FROM <span class="attr">b</span> [ GIVING <span class="attr">c…</span> ]
+MULTIPLY <span class="attr">a</span> BY <span class="attr">b…</span>   [ GIVING <span class="attr">c…</span> ]
+DIVIDE <span class="attr">a</span> INTO <span class="attr">b…</span> [ GIVING <span class="attr">c…</span> ] [ REMAINDER <span class="attr">d</span> ]
+DIVIDE <span class="attr">a</span> BY <span class="attr">b…</span>   [ GIVING <span class="attr">c…</span> ] [ REMAINDER <span class="attr">d</span> ]
+   [ ROUNDED ] [ ON SIZE ERROR <span class="attr">stmts</span> ] [ NOT ON SIZE ERROR <span class="attr">stmts</span> ] [ END-<span class="attr">op</span> ]
+COMPUTE <span class="attr">d…</span> = <span class="attr">expr</span> [ ROUNDED ] [ ON SIZE ERROR … ] [ NOT ON SIZE ERROR … ] [ END-COMPUTE ]</code></pre>
+<p>All arithmetic is performed on 38-digit decimal values; a receiver too small for the integer part
+raises <b>size error</b>, diverted to the <code>ON SIZE ERROR</code> imperative.</p>
+
+<h3>7.4&nbsp;&nbsp;Conditional &amp; selection</h3>
+<pre><code>IF <span class="attr">condition</span> [ THEN <span class="attr">stmts</span> ] [ ELSE <span class="attr">stmts</span> ] [ END-IF ]
+EVALUATE <span class="attr">subject</span>
+   WHEN <span class="attr">value</span> | WHEN <span class="attr">lo</span> THRU <span class="attr">hi</span> | WHEN OTHER  <span class="attr">stmts</span>
+   …
+END-EVALUATE</code></pre>
+
+<h3>7.5&nbsp;&nbsp;PERFORM</h3>
+<pre><code>PERFORM <span class="attr">para</span> [ THRU <span class="attr">para2</span> ] [ <span class="attr">n</span> TIMES ]
+        [ VARYING <span class="attr">i</span> FROM <span class="attr">a</span> BY <span class="attr">b</span> UNTIL <span class="attr">cond</span> ]
+        [ WITH TEST BEFORE | AFTER ]
+PERFORM [ <span class="attr">n</span> TIMES | UNTIL <span class="attr">cond</span> ]  <span class="attr">stmts</span>  END-PERFORM    <span class="cmt">(inline)</span></code></pre>
+<p>Out-of-line ranges are <em>inlined</em> at the call site (a copy of the paragraph statements is
+emitted), which makes <code>THRU</code> ranges and fall-through exact without a return-address stack.</p>
+
+<h3>7.6&nbsp;&nbsp;String handling</h3>
+<pre><code>STRING <span class="attr">src</span> [ DELIMITED BY SIZE | <span class="attr">delim</span> ] …
+       INTO <span class="attr">dest</span> [ WITH POINTER <span class="attr">p</span> ] [ ON OVERFLOW … ] [ END-STRING ]
+UNSTRING <span class="attr">src</span> [ DELIMITED BY ALL <span class="attr">d</span> [ OR <span class="attr">d2</span> ] ]
+         INTO <span class="attr">a</span> [ DELIMITER IN <span class="attr">x</span> ] [ COUNT IN <span class="attr">y</span> ] …
+INSPECT <span class="attr">src</span> TALLYING <span class="attr">t</span> FOR CHARACTERS | ALL <span class="attr">c</span> | LEADING <span class="attr">c</span> | FIRST <span class="attr">c</span> …
+INSPECT <span class="attr">src</span> REPLACING ALL | LEADING | FIRST <span class="attr">c</span> BY <span class="attr">r</span></code></pre>
+
+<h3>7.7&nbsp;&nbsp;Console and files</h3>
+<pre><code>DISPLAY <span class="attr">item…</span> [ UPON <span class="attr">device</span> ] [ WITH NO ADVANCING ]
+ACCEPT  <span class="attr">ident</span> [ FROM DATE | TIME | DAY ]
+OPEN    INPUT | OUTPUT | I-O | EXTEND <span class="attr">file…</span>
+CLOSE   <span class="attr">file…</span>
+READ    <span class="attr">file</span> [ INTO <span class="attr">ident</span> ] [ KEY IS <span class="attr">k</span> ]
+        [ AT END <span class="attr">stmts</span> ] [ NOT AT END <span class="attr">stmts</span> ] [ INVALID KEY … ] [ END-READ ]
+WRITE   <span class="attr">record</span> [ FROM <span class="attr">ident</span> ] [ ADVANCING … ] [ INVALID KEY … ] [ END-WRITE ]
+REWRITE <span class="attr">record</span> [ FROM <span class="attr">ident</span> ]
+DELETE  <span class="attr">file</span> [ INVALID KEY … ]
+START   <span class="attr">file</span> [ KEY <span class="attr">rel</span> <span class="attr">k</span> ] [ INVALID KEY … ]</code></pre>
+
+<h3>7.8&nbsp;&nbsp;Other statements</h3>
+<pre><code>CALL <span class="attr">program</span> [ USING <span class="attr">arg…</span> ] [ RETURNING <span class="attr">ident</span> ]
+SET <span class="attr">ident…</span> TO TRUE | FALSE | <span class="attr">literal</span>
+SET <span class="attr">index</span> UP | DOWN BY <span class="attr">n</span>
+INITIALIZE <span class="attr">ident…</span> [ WITH FILLER ] [ REPLACING <span class="attr">category</span> DATA BY <span class="attr">value</span> ]
+EXIT PROGRAM | PARAGRAPH | PERFORM | SECTION | FUNCTION
+GOBACK · CONTINUE · NEXT SENTENCE · GO TO <span class="attr">para…</span> [ DEPENDING ON <span class="attr">ident</span> ]
+STOP RUN | STOP RETURN</code></pre>
+
+<h3>7.9&nbsp;&nbsp;Embedded SQLite3 database</h3>
+<p>cobc bundles the SQLite3 amalgamation inside the compiler and links it into every executable, so
+<b>no external database library or link step is required</b>. The database is driven by native COBOL
+statements and by <code>EXEC SQL … END-EXEC</code>. Handles are ordinary numeric items.</p>
+<pre><code>DB-OPEN   <span class="attr">db-name</span>  INTO <span class="attr">handle</span>
+DB-EXEC   <span class="attr">handle</span> <span class="attr">sql</span> [ USING <span class="attr">param…</span> ]
+DB-SELECT <span class="attr">handle</span> <span class="attr">sql</span> INTO <span class="attr">field…</span> [ USING <span class="attr">param…</span> ] [ WITH STATUS <span class="attr">s</span> ]
+DB-CURSOR <span class="attr">handle</span> <span class="attr">sql</span> INTO <span class="attr">cursor</span> [ USING <span class="attr">param…</span> ]
+DB-FETCH  <span class="attr">cursor</span> INTO <span class="attr">field…</span> [ WITH STATUS <span class="attr">s</span> ]
+DB-CLOSE-CURSOR <span class="attr">cursor</span>       DB-CLOSE <span class="attr">handle</span>
+DB-COMMIT | DB-ROLLBACK [ <span class="attr">handle</span> ]   DB-ERROR INTO <span class="attr">field</span>
+EXEC SQL <span class="attr">sql-statement</span> END-EXEC</code></pre>
+<ul>
+  <li><code>db-name</code> and <code>sql</code> are alphanumeric literals or data items.</li>
+  <li><code>handle</code>/<code>cursor</code> are numeric items (e.g. <code>PIC 9(9) COMP</code>).</li>
+  <li><code>USING</code> binds host variables to <code>?</code> parameters: alphanumeric → text,
+      integer numeric → integer, scaled numeric → real.</li>
+  <li>Result columns bind positionally to host variables, converted to the target usage.</li>
+  <li><code>WITH STATUS</code> gets <code>1</code> (row), <code>0</code> (end) or negative (error).</li>
+  <li><code>EXEC SQL</code> runs on the most recently opened connection.</li>
+</ul>
+<pre><code>DB-OPEN "people.db" INTO WS-DB.
+DB-EXEC WS-DB "CREATE TABLE IF NOT EXISTS people(name TEXT, age INTEGER)".
+DB-EXEC WS-DB "DELETE FROM people".
+DB-EXEC WS-DB "INSERT INTO people VALUES (?, ?)" USING WS-NAME WS-AGE.
+DB-CURSOR WS-DB "SELECT name, age FROM people ORDER BY age" INTO WS-CUR.
+PERFORM UNTIL WS-ST = 0
+   DB-FETCH WS-CUR INTO WS-NAME WS-AGE WITH STATUS WS-ST
+   IF WS-ST = 1 DISPLAY WS-NAME " is " WS-AGE END-IF
+END-PERFORM.
+DB-CLOSE-CURSOR WS-CUR.  DB-CLOSE WS-DB.</code></pre>
+<div class="tip"><b>Zero-configuration.</b> SQLite is compiled with <code>-DSQLITE_THREADSAFE=0
+-DSQLITE_OMIT_LOAD_EXTENSION</code> and statically linked; the resulting <code>.exe</code> imports only
+the Windows CRT — never <code>sqlite3.dll</code>.</div>
+
+<h2 id="s8">8&nbsp;&nbsp;Expressions &amp; conditions</h2>
+
+<h3>8.1&nbsp;&nbsp;Arithmetic operator precedence</h3>
+<table>
+  <tr><th>Level (low&nbsp;→&nbsp;high)</th><th>Operators</th><th>Associativity</th></tr>
+  <tr><td>1</td><td><code>+</code> <code>-</code> (binary)</td><td>left</td></tr>
+  <tr><td>2</td><td><code>*</code> <code>/</code></td><td>left</td></tr>
+  <tr><td>3</td><td><code>**</code></td><td>right</td></tr>
+  <tr><td>4</td><td>unary <code>+</code> <code>-</code></td><td>prefix</td></tr>
+</table>
+
+<h3>8.2&nbsp;&nbsp;Condition forms</h3>
+<table>
+  <tr><th>Form</th><th>Examples</th></tr>
+  <tr><td>Relation</td><td><code>A = B</code>, <code>A LESS THAN B</code>, <code>A &gt;= B</code>, <code>A NOT EQUAL TO B</code></td></tr>
+  <tr><td>Class</td><td><code>A IS NUMERIC</code>, <code>A IS ALPHABETIC</code>, <code>A IS ALPHABETIC-LOWER</code>, <code>A IS ALPHABETIC-UPPER</code></td></tr>
+  <tr><td>Sign</td><td><code>A IS POSITIVE</code>, <code>A IS NEGATIVE</code>, <code>A IS ZERO</code></td></tr>
+  <tr><td>Condition name</td><td><code>IF FLAG-ON</code>, <code>IF NOT FLAG-ON</code></td></tr>
+  <tr><td>Combination</td><td><code>A AND B</code>, <code>A OR B</code>, <code>NOT A</code>, parentheses</td></tr>
+</table>
+<p>Comparison semantics follow COBOL: two numeric operands compare numerically; otherwise the
+operands compare as alphanumeric with space padding to the longer length.</p>
+
+<h2 id="s9">9&nbsp;&nbsp;Figurative constants</h2>
+<table>
+  <tr><th>Constant</th><th>Meaning</th><th>Constant</th><th>Meaning</th></tr>
+  <tr><td><code>ZERO</code>, <code>ZEROS</code>, <code>ZEROES</code></td><td>Numeric zero / <code>"0"</code></td><td><code>SPACE</code>, <code>SPACES</code></td><td>Spaces</td></tr>
+  <tr><td><code>HIGH-VALUE</code>, <code>HIGH-VALUES</code></td><td>Highest collating char (0xFF)</td><td><code>LOW-VALUE</code>, <code>LOW-VALUES</code></td><td>Lowest collating char (0x00)</td></tr>
+  <tr><td><code>QUOTE</code>, <code>QUOTES</code></td><td>Quotation mark</td><td><code>NULL</code>, <code>NULLS</code></td><td>Null</td></tr>
+  <tr><td><code>ALL <span class="attr">literal</span></code></td><td>Repeat literal to fill</td><td><code>TAB</code>, <code>CR</code>, <code>LF</code>, <code>FORMFEED</code></td><td>Control characters</td></tr>
+</table>
+
+<h2 id="s10">10&nbsp;&nbsp;Intrinsic functions</h2>
+<p>Invoked as <code>FUNCTION <span class="attr">name</span>(<span class="attr">arg…</span>)</code>.</p>
+<table>
+  <tr><th>Function</th><th>Result</th><th>Function</th><th>Result</th></tr>
+  <tr><td><code>LENGTH(a)</code></td><td>Length of a string argument</td><td><code>NUMVAL(s)</code></td><td>Convert string to numeric</td></tr>
+  <tr><td><code>INTEGER(n)</code></td><td>Truncate to integer</td><td><code>ABS(n)</code></td><td>Absolute value</td></tr>
+  <tr><td><code>SQRT(n)</code></td><td>Square root</td><td><code>MOD(a,b)</code></td><td>Integer remainder</td></tr>
+  <tr><td><code>MAX(a,b)</code></td><td>Larger of two</td><td><code>MIN(a,b)</code></td><td>Smaller of two</td></tr>
+  <tr><td><code>POWER(a,b)</code></td><td>a raised to b</td><td><code>PI</code></td><td>π (16 decimals)</td></tr>
+  <tr><td><code>RANDOM</code></td><td>Pseudo-random integer</td><td><code>FIND(a,b)</code></td><td>Position of substring</td></tr>
+  <tr><td><code>UPPER-CASE(s)</code></td><td>Upper-cased copy</td><td><code>LOWER-CASE(s)</code></td><td>Lower-cased copy</td></tr>
+  <tr><td><code>TRIM(s)</code></td><td>Trim leading/trailing spaces</td><td></td><td></td></tr>
+</table>
+
+<h2 id="s11">11&nbsp;&nbsp;Keyword &amp; reserved-word reference</h2>
+<p class="tiny">Reserved words cannot be used as user-defined names. The list below is exactly the set the
+parser treats as reserved.</p>
+<div class="kw">
+  <span>ACCEPT</span><span>ADD</span><span>ADVANCING</span><span>AFTER</span><span>ALL</span><span>ALPHABETIC</span><span>ALPHABETIC-LOWER</span><span>ALPHABETIC-UPPER</span><span>ALPHANUMERIC</span><span>ALSO</span><span>ALTER</span><span>ALTERNATE</span><span>AND</span><span>ARE</span><span>ASCENDING</span><span>ASSIGN</span><span>AT</span><span>BEFORE</span><span>BINARY</span><span>BLANK</span><span>BY</span><span>CALL</span><span>CANCEL</span><span>CLOSE</span><span>COMMON</span><span>COMP</span><span>COMPUTE</span><span>CONFIGURATION</span><span>CONTENT</span><span>CONTINUE</span><span>CORR</span><span>CORRESPONDING</span><span>DATA</span><span>DBCS</span><span>DELETE</span><span>DELIMITED</span><span>DELIMITER</span><span>DEPENDING</span><span>DESCENDING</span><span>DISPLAY</span><span>DIVIDE</span><span>DIVISION</span><span>DOWN</span><span>DYNAMIC</span><span>ELSE</span><span>END</span><span>END-ACCEPT</span><span>END-ADD</span><span>END-CALL</span><span>END-COMPUTE</span><span>END-DELETE</span><span>END-DISPLAY</span><span>END-DIVIDE</span><span>END-EVALUATE</span><span>END-IF</span><span>END-MULTIPLY</span><span>END-OF-PAGE</span><span>END-PERFORM</span><span>END-READ</span><span>END-RETURN</span><span>END-REWRITE</span><span>END-SEARCH</span><span>END-START</span><span>END-STRING</span><span>END-SUBTRACT</span><span>END-UNSTRING</span><span>END-WRITE</span><span>ENTRY</span><span>ENVIRONMENT</span><span>EQUAL</span><span>ERROR</span><span>EVALUATE</span><span>EXCEPTION</span><span>EXIT</span><span>EXTEND</span><span>EXTERNAL</span><span>FALSE</span><span>FD</span><span>FILE</span><span>FILE-CONTROL</span><span>FILLER</span><span>FIRST</span><span>FOR</span><span>FROM</span><span>FUNCTION</span><span>GIVING</span><span>GLOBAL</span><span>GO</span><span>GOBACK</span><span>GREATER</span><span>I-O</span><span>IDENTIFICATION</span><span>IF</span><span>IN</span><span>INDEX</span><span>INDEXED</span><span>INITIAL</span><span>INITIALIZE</span><span>INITIATE</span><span>INPUT</span><span>INPUT-OUTPUT</span><span>INSPECT</span><span>INTO</span><span>INVALID</span><span>IS</span><span>JUST</span><span>JUSTIFIED</span><span>KEY</span><span>LEADING</span><span>LEFT</span><span>LESS</span><span>LINKAGE</span><span>LOCAL-STORAGE</span><span>LOCK</span><span>MERGE</span><span>MOVE</span><span>MULTIPLY</span><span>NEGATIVE</span><span>NEXT</span><span>NO</span><span>NOT</span><span>NULL</span><span>NULLS</span><span>NUMERIC</span><span>OBJECT-COMPUTER</span><span>OCCURS</span><span>OF</span><span>OFF</span><span>ON</span><span>OPEN</span><span>OR</span><span>OTHER</span><span>OUTPUT</span><span>OVERFLOW</span><span>PACKED-DECIMAL</span><span>PARAGRAPH</span><span>PERFORM</span><span>PIC</span><span>PICTURE</span><span>POSITIONING</span><span>POSITIVE</span><span>PROCEDURE</span><span>PROGRAM</span><span>PROGRAM-ID</span><span>RANDOM</span><span>RD</span><span>READ</span><span>RELATIVE</span><span>REMAINDER</span><span>RENAMES</span><span>REPLACING</span><span>RETURN</span><span>RETURNING</span><span>REVERSED</span><span>REWIND</span><span>REWRITE</span><span>RIGHT</span><span>ROUNDED</span><span>RUN</span><span>SD</span><span>SEARCH</span><span>SECTION</span><span>SELECT</span><span>SENTENCE</span><span>SEPARATE</span><span>SEQUENTIAL</span><span>SET</span><span>SIGN</span><span>SIZE</span><span>SORT</span><span>SPECIAL-NAMES</span><span>START</span><span>STOP</span><span>STRING</span><span>SUBTRACT</span><span>SYNC</span><span>SYNCHRONIZED</span><span>TALLYING</span><span>TEST</span><span>THAN</span><span>THEN</span><span>THROUGH</span><span>THRU</span><span>TIMES</span><span>TO</span><span>TRUE</span><span>UNIT</span><span>UNSTRING</span><span>UNTIL</span><span>UP</span><span>UPON</span><span>USAGE</span><span>USE</span><span>USING</span><span>VALUE</span><span>VALUES</span><span>VARYING</span><span>WHEN</span><span>WITH</span><span>WORKING-STORAGE</span><span>WRITE</span><span>HIGH-VALUE</span><span>HIGH-VALUES</span><span>LOW-VALUE</span><span>LOW-VALUES</span><span>QUOTE</span><span>QUOTES</span>
+</div>
+
+<h3>11.1&nbsp;&nbsp;Statement-introducing keywords</h3>
+<div class="kw">
+  <span>MOVE</span><span>DISPLAY</span><span>ACCEPT</span><span>COMPUTE</span><span>ADD</span><span>SUBTRACT</span><span>MULTIPLY</span><span>DIVIDE</span><span>IF</span><span>EVALUATE</span><span>PERFORM</span><span>GO</span><span>GOTO</span><span>STOP</span><span>CALL</span><span>STRING</span><span>UNSTRING</span><span>INSPECT</span><span>INITIALIZE</span><span>SET</span><span>EXIT</span><span>CONTINUE</span><span>NEXT</span><span>GOBACK</span><span>OPEN</span><span>CLOSE</span><span>READ</span><span>WRITE</span><span>REWRITE</span><span>DELETE</span><span>START</span><span>SEARCH</span><span>EXEC</span><span>DECLARATIVES</span><span>DB-OPEN</span><span>DB-CLOSE</span><span>DB-EXEC</span><span>DB-SELECT</span><span>DB-CURSOR</span><span>DB-FETCH</span><span>DB-CLOSE-CURSOR</span><span>DB-COMMIT</span><span>DB-ROLLBACK</span><span>DB-ERROR</span>
+</div>
+
+<h3>11.2&nbsp;&nbsp;Scope terminators</h3>
+<div class="kw">
+  <span>END-IF</span><span>END-PERFORM</span><span>END-EVALUATE</span><span>END-ADD</span><span>END-SUBTRACT</span><span>END-MULTIPLY</span><span>END-DIVIDE</span><span>END-COMPUTE</span><span>END-CALL</span><span>END-STRING</span><span>END-UNSTRING</span><span>END-READ</span><span>END-WRITE</span><span>END-REWRITE</span><span>END-DELETE</span><span>END-START</span><span>END-SEARCH</span><span>END-DISPLAY</span><span>END-ACCEPT</span>
+</div>
+
+<h3>11.3&nbsp;&nbsp;Class and sign keywords</h3>
+<div class="kw">
+  <span>NUMERIC</span><span>NUMERIC-EDITED</span><span>ALPHABETIC</span><span>ALPHABETIC-LOWER</span><span>ALPHABETIC-UPPER</span><span>ALPHANUMERIC</span><span>ALPHANUMERIC-EDITED</span><span>DBCS</span><span>KANJI</span><span>POSITIVE</span><span>NEGATIVE</span><span>ZERO</span>
+</div>
+
+<h3>11.4&nbsp;&nbsp;Database keywords</h3>
+<div class="kw">
+  <span>DB-OPEN</span><span>DB-CLOSE</span><span>DB-EXEC</span><span>DB-SELECT</span><span>DB-CURSOR</span><span>DB-FETCH</span><span>DB-CLOSE-CURSOR</span><span>DB-COMMIT</span><span>DB-ROLLBACK</span><span>DB-ERROR</span><span>END-DB-OPEN</span><span>END-DB-CLOSE</span><span>END-DB-EXEC</span><span>END-DB-SELECT</span><span>END-DB-CURSOR</span><span>END-DB-FETCH</span><span>END-DB-CLOSE-CURSOR</span><span>STATUS</span>
+</div>
+
+<h2 id="s12">12&nbsp;&nbsp;Runtime library reference</h2>
+<p>The runtime (<code>runtime/rt/cobolrt.c</code>, <code>edit.c</code>, <code>cobdb.c</code> + the bundled
+<code>sqlite3.c</code>) is called by generated code. Numeric
+values are passed as pointers to a 32-byte <code>cob_num</code> (a signed <code>__int128</code> mantissa
+plus an <code>int</code> scale). Field metadata is packed into a 64-bit <em>descriptor</em>.</p>
+
+<h3>12.1&nbsp;&nbsp;Descriptor encoding</h3>
+<table>
+  <tr><th>Bits</th><th>Field</th></tr>
+  <tr><td>0–7</td><td>usage code (0 DISPLAY · 1 COMP-3 · 2 COMP · 3 COMP-1 · 4 COMP-2 · 5 INDEX/POINTER)</td></tr>
+  <tr><td>8–15</td><td>digits</td></tr>
+  <tr><td>16–23</td><td>scale&nbsp;+&nbsp;128 (signed, biased)</td></tr>
+  <tr><td>24</td><td>signed flag</td></tr>
+  <tr><td>25</td><td>separate-sign flag</td></tr>
+</table>
+
+<h3>12.2&nbsp;&nbsp;Function inventory</h3>
+<table>
+  <tr><th>Group</th><th>Functions</th></tr>
+  <tr><td>Numeric core</td><td><code>cob_num_zero</code>, <code>cob_num_from_i64</code>, <code>cob_num_from_str</code>, <code>cob_copy</code>, <code>cob_load</code>, <code>cob_store</code>, <code>cob_to_i64</code>, <code>cob_num_to_str</code></td></tr>
+  <tr><td>Arithmetic</td><td><code>cob_add</code>, <code>cob_sub</code>, <code>cob_mul</code>, <code>cob_div</code>, <code>cob_pow</code>, <code>cob_neg</code>, <code>cob_abs</code>, <code>cob_round</code>, <code>cob_trunc</code></td></tr>
+  <tr><td>Comparison</td><td><code>cob_cmp_num</code>, <code>cob_cmp_str</code>, <code>cob_sign</code></td></tr>
+  <tr><td>Editing / output</td><td><code>cob_edit</code>, <code>cob_display_str</code>, <code>cob_display_num</code>, <code>cob_display_field</code>, <code>cob_display_newline</code></td></tr>
+  <tr><td>Input</td><td><code>cob_accept_line</code>, <code>cob_accept_field</code>, <code>cob_accept_datetime</code></td></tr>
+  <tr><td>Strings</td><td><code>cob_move_str</code>, <code>cob_fill</code>, <code>cob_move_pad</code>, <code>cob_str_concat</code>, <code>cob_str_find</code>, <code>cob_str_count</code>, <code>cob_str_replace_all</code>, <code>cob_str_replace_first</code>, <code>cob_str_replace_leading</code></td></tr>
+  <tr><td>Tests</td><td><code>cob_is_numeric</code>, <code>cob_is_alphabetic</code>, <code>cob_is_alphabetic_lower</code>, <code>cob_is_alphabetic_upper</code></td></tr>
+  <tr><td>Intrinsics</td><td><code>cob_func_length</code>, <code>cob_func_numval</code>, <code>cob_func_sqrt</code>, <code>cob_func_int</code>, <code>cob_func_abs</code>, <code>cob_func_mod</code>, <code>cob_func_max</code>, <code>cob_func_min</code>, <code>cob_func_power</code>, <code>cob_func_pi</code>, <code>cob_func_random</code>, <code>cob_func_upper</code>, <code>cob_func_lower</code>, <code>cob_func_trim</code>, <code>cob_func_find</code></td></tr>
+  <tr><td>Files</td><td><code>cob_open</code>, <code>cob_read_record</code>, <code>cob_write_record</code>, <code>cob_rewrite_record</code>, <code>cob_close</code>, <code>cob_sort_records</code>, <code>cob_search</code></td></tr>
+  <tr><td>Process</td><td><code>cob_exit</code>, <code>cob_desc</code></td></tr>
+  <tr><td>Database</td><td><code>cob_db_open</code>, <code>cob_db_close</code>, <code>cob_db_exec</code>, <code>cob_db_exec_cur</code>, <code>cob_db_select</code>, <code>cob_db_cursor</code>, <code>cob_db_fetch</code>, <code>cob_db_close_cursor</code>, <code>cob_db_commit</code>, <code>cob_db_rollback</code>, <code>cob_db_current</code>, <code>cob_db_error</code> (backed by the bundled SQLite3 amalgamation)</td></tr>
+</table>
+
+<h2 id="s13">13&nbsp;&nbsp;Code generation &amp; ABI</h2>
+<ul>
+  <li><b>Calling convention:</b> Microsoft x64 — integer/pointer arguments in <code>RCX, RDX, R8, R9</code>,
+      further arguments on the stack after 32&nbsp;bytes of shadow space.</li>
+  <li><b>Stack discipline:</b> each procedure does <code>push rbp; mov rbp,rsp; sub rsp,64</code>,
+      keeping the stack 16-byte aligned at call sites and reserving shadow space plus four stack-argument slots.</li>
+  <li><b>Memory model:</b> working-storage and local-storage are contiguous <code>.bss</code> blocks
+      (<code>WS</code>, <code>LS</code>); linkage parameters are the incoming register arguments saved into
+      <code>cob_lkptrs</code>; file records live in <code>FILEBUF</code>.</li>
+  <li><b>Temporaries:</b> a 32-byte-aligned pool <code>cob_tmp</code> holds <code>cob_num</code> values;
+      <code>cob_bool</code> holds boolean temporaries; <code>cob_ctr</code> holds loop counters and
+      string positions.</li>
+  <li><b>Alignment:</b> all runtime-visible buffers are <code>alignb 16</code>, because <code>__int128</code>
+      accesses use aligned SSE moves.</li>
+  <li><b>Symbols:</b> the program procedure is <code>cob_prog_&lt;PROGRAM-ID&gt;</code>; the CRT entry
+      <code>main</code> simply calls it.</li>
+</ul>
+
+<h2 id="s14">14&nbsp;&nbsp;Extending the compiler</h2>
+<table>
+  <tr><th>To add…</th><th>Touch these files</th></tr>
+  <tr><td>A new statement</td><td><code>ast</code> (node) · <code>parser</code> (recognize + build) · <code>codegen/stmt.go</code> (emit)</td></tr>
+  <tr><td>A new intrinsic function</td><td><code>parser</code> (already generic) · <code>codegen/expr.go</code> (<code>evalFuncNum</code>/<code>emitFuncStr</code>) · runtime C</td></tr>
+  <tr><td>A new USAGE / PICTURE symbol</td><td><code>sema/picture.go</code> · <code>sema/sema.go</code> (<code>storageSize</code>) · runtime load/store</td></tr>
+  <tr><td>A new runtime primitive</td><td><code>runtime/rt/*.c</code> · declare in <code>cobolrt.h</code> · call from <code>codegen</code></td></tr>
+  <tr><td>A new file organization</td><td><code>parser</code> (SELECT) · <code>sema</code> (FileInfo) · <code>codegen</code> open/read/write</td></tr>
+</table>
+<div class="tip"><b>Convention.</b> Keep the AST free of semantic data; semantic facts (kind, digits, scale,
+offset) live on <code>sema.Symbol</code>. Code generation reads only <code>Symbol</code> + AST.</div>
+
+<h2 id="s15">15&nbsp;&nbsp;Limitations &amp; roadmap</h2>
+<table>
+  <tr><th>Area</th><th>Status</th></tr>
+  <tr><td>Multi-program source files</td><td>One program unit per file; <code>CALL</code> resolves to another unit by name.</td></tr>
+  <tr><td>LINKAGE / USING</td><td>Wired to the Win64 ABI (parameters are pointers in registers).</td></tr>
+  <tr><td>COMP-1 / COMP-2</td><td>Approximated through the decimal core; 38-digit arithmetic cap.</td></tr>
+  <tr><td>SORT / MERGE, REPORT WRITER, SCREEN SECTION</td><td>Parsed but not code-generated (no-ops); runtime sort helper present.</td></tr>
+  <tr><td>LOCAL-STORAGE</td><td>Allocated statically (no per-call frames without recursion).</td></tr>
+  <tr><td>Numeric-edited edge cases</td><td>Common edit symbols supported; <code>E</code> float pictures approximate.</td></tr>
+  <tr><td>Abbreviated combined relations</td><td><code>IF A = 1 OR 2</code> not supported.</td></tr>
+  <tr><td>Error recovery</td><td>Reports all parse errors, then stops (no multi-error recovery).</td></tr>
+</table>
+
+<h2 id="s16">16&nbsp;&nbsp;Worked examples</h2>
+
+<h3>16.1&nbsp;&nbsp;Hello world</h3>
+<pre><code>       IDENTIFICATION DIVISION.
+       PROGRAM-ID. HELLO.
+       PROCEDURE DIVISION.
+           DISPLAY "HELLO, WORLD".
+           STOP RUN.</code></pre>
+
+<h3>16.2&nbsp;&nbsp;Tables, conditions and editing</h3>
+<pre><code>       IDENTIFICATION DIVISION.
+       PROGRAM-ID. TEST2.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 WS-TABLE.
+          05 WS-ITEM OCCURS 5 TIMES PIC 9(3).
+       01 I PIC 9(2).
+       01 WS-FLAG PIC 9 VALUE 1.
+          88 FLAG-ON VALUE 1.
+       01 WS-EDIT PIC ZZ,ZZ9.99 VALUE 0.
+       PROCEDURE DIVISION.
+           PERFORM VARYING I FROM 1 BY 1 UNTIL I &gt; 5
+              COMPUTE WS-ITEM(I) = I * 10
+           END-PERFORM.
+           IF FLAG-ON DISPLAY "ITEMS: " WS-ITEM(3) END-IF.
+           MOVE 1234.5 TO WS-EDIT.
+           DISPLAY "EDIT=" WS-EDIT.
+           STOP RUN.</code></pre>
+<pre><code>ITEMS: 030
+EDIT= 1,234.50</code></pre>
+
+<h3>16.3&nbsp;&nbsp;Sequential file output</h3>
+<pre><code>       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+          SELECT OUTFILE ASSIGN TO "out.txt"
+             ORGANIZATION IS LINE SEQUENTIAL.
+       DATA DIVISION.
+       FILE SECTION.
+       FD OUTFILE.
+       01 OUT-REC PIC X(20).
+       PROCEDURE DIVISION.
+           OPEN OUTPUT OUTFILE.
+           MOVE "LINE ONE" TO OUT-REC.
+           WRITE OUT-REC.
+           CLOSE OUTFILE.
+           STOP RUN.</code></pre>
+
+<h3>16.4&nbsp;&nbsp;SQLite3 database</h3>
+<pre><code>       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 WS-DB   PIC 9(9) COMP VALUE 0.
+       01 WS-CUR  PIC 9(9) COMP VALUE 0.
+       01 WS-ST   PIC S9(4) COMP VALUE 1.
+       01 WS-NAME PIC X(30).
+       01 WS-AGE  PIC 9(4).
+       PROCEDURE DIVISION.
+           DB-OPEN "people.db" INTO WS-DB.
+           DB-EXEC WS-DB "CREATE TABLE IF NOT EXISTS people(name TEXT, age INTEGER)".
+           DB-EXEC WS-DB "INSERT INTO people VALUES ('Alice', 30)".
+           DB-CURSOR WS-DB "SELECT name, age FROM people" INTO WS-CUR.
+           PERFORM UNTIL WS-ST = 0
+              DB-FETCH WS-CUR INTO WS-NAME WS-AGE WITH STATUS WS-ST
+              IF WS-ST = 1 DISPLAY WS-NAME " is " WS-AGE END-IF
+           END-PERFORM.
+           DB-CLOSE-CURSOR WS-CUR.
+           DB-CLOSE WS-DB.
+           STOP RUN.</code></pre>
+
+<h3>16.5&nbsp;&nbsp;Building and running</h3>
+<pre><code>&gt; cobc.exe test2.cob
+wrote test2.exe
+&gt; test2.exe</code></pre>
+
+<p class="tiny" style="margin-top:2em; border-top:1px solid #c7d3e6; padding-top:6px;">
+cobc Developer's Guide · generated from the compiler source tree · Windows x64 target.</p>
+
+</body>
+</html>

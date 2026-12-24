@@ -1,0 +1,20 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. PARAFIX.
+       ENVIRONMENT DIVISION.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 WS-TOT PIC 9(4) VALUE 0.
+       PROCEDURE DIVISION.
+       MAIN-SECTION SECTION.
+       MAIN-PARA.
+           PERFORM ADD-ONE 3 TIMES.
+           PERFORM CALC-THRU THRU CALC-END.
+           DISPLAY "TOTAL=" WS-TOT.
+           STOP RUN.
+       ADD-ONE.
+           ADD 1 TO WS-TOT.
+       CALC-THRU.
+           ADD 10 TO WS-TOT.
+           ADD 10 TO WS-TOT.
+       CALC-END.
+           EXIT.
